@@ -140,17 +140,58 @@
 
         <p id="status" class="status-text"></p>
         <div id="results" class="buyer-grid"></div>
+        <br><br>
+
+        <div class="search-card pitch-editor-card">
+
+          <h3><i class="fa-solid fa-pen-to-square"></i>Email Pitch Editor</h3>
+          <label for="email-subject">Subject</label>
+
+          <input id="email-subject" class="form-input" type="text" value="Handcrafted Décor & Sound-Healing Products">
+
+          <br><br>
+          <label for="email-message">Message</label>
+          <textarea id="email-message" class="form-input" rows="12">
+            Hello,
+
+            Greetings from OM Enterprise.
+
+            We offer handcrafted home décor, lanterns, candle holders, and decorative jars. Explore our special offers and wholesale opportunities!
+
+            Interested? We'd love to connect.
+
+            Best regards,
+
+            Agatha Swett
+            Sales Executive
+            OM Enterprise
+          </textarea>
+        </div>
       </div>
     </section>
+
     <!-- Dashboard -->
     <section class="dashboard-section section" id="dashboard">
       <div class="dash-wrap">
         <div class="dash-header">
           <h1><i class="fa-solid fa-inbox"></i> Buyer Replies</h1>
-          <div class="stat-pill"><b id="reply-count">0</b> replies received</div>
-          <div class="stat-pill"><b id="pitch-count">0</b> pitches sent</div>
-        </div>
 
+          <div class="stat-pill">
+            <b id="reply-count">0</b> replies received
+          </div>
+
+          <div class="stat-pill">
+            <b id="today-count">0</b> sent today
+          </div>
+
+          <div class="stat-pill">
+            <b id="alltime-count">0</b> sent all time
+          </div>
+
+          <div class="stat-pill">
+            <b id="remaining-count">0</b> remaining today
+          </div>
+        </div>
 
         <div class="token-bar" id="token-bar">
           <input id="token-input" type="password" placeholder="Dashboard token (set in Render as DASHBOARD_TOKEN)">

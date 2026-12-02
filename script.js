@@ -68,11 +68,13 @@ async function search() {
 
   try {
     const res = await fetch(
+  `/api/find-buyers?item=${encodeURIComponent(item)}&city=${encodeURIComponent(city)}&state=${encodeURIComponent(state)}`);
+    /*fetch(
       "https://buyer-finder-pyoa.onrender.com/api/find-buyers?item=" +
         encodeURIComponent(item) +
         "&city=" +
         encodeURIComponent(city + " " + state)
-    );
+    );*/
 
     if (!res.ok) throw new Error();
     buyers = await res.json();
@@ -161,7 +163,9 @@ async function sendEmail(i) {
         company,
         country,
         website,
-        category
+        category,
+        subject: document.getElementById("email-subject").value,
+        message: document.getElementById("email-message").value,
       }),
     });
 
@@ -196,7 +200,7 @@ async function findEmail(i) {
 
   btn.disabled = true;
   msg.className = "msg";
-  msg.textContent = "Looking up email via Hunter...";
+  msg.textContent = "Looking up ...";
 
   try {
     const res = await fetch(`/api/find-email?website=${encodeURIComponent(b.website)}`);

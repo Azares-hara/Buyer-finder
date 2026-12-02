@@ -24,72 +24,97 @@ async function load() {
   const token = getToken();
   const status = document.getElementById("status-line");
   const list = document.getElementById("reply-list");
-  
-
-  if (!token) {
-    status.textContent = "Enter your dashboard token to view replies.";
-    list.innerHTML = "";
-    return;
-  }
 
   try {
-    // Replies
-    const res = await fetch("/api/replies", { headers: { "x-dashboard-token": token } });
-    if (res.status === 401) {
-      status.textContent = "Invalid token. Check DASHBOARD_TOKEN in Render env vars.";
-      list.innerHTML = "";
-      return;
-    }
-    const replies = await res.json();
-    document.getElementById("reply-count").textContent = replies.length;
 
-    // Pitch count
-    const pitchRes = await fetch("/api/pitches-count", { headers: { "x-dashboard-token": token } });
-    const pitchesRes = await fetch("/api/pitches", {headers: { "x-dashboard-token": token }});
+    //Sent pitches
+    const pitchRes = await fetch("/api/pitches-count");
+    const pitchesRes = await fetch("/api/pitches");
+
     const pitchData = await pitchRes.json();
     const pitches = await pitchesRes.json();
-    console.log(pitches);
-    document.getElementById("pitch-count").textContent = pitchData.count;
 
-    
+    console.log("Pitches:", pitches);
+
+    document.getElementById("today-count").textContent =
+      pitchData.today;
+
+    document.getElementById("alltime-count").textContent =
+      pitchData.allTime;
+
+    document.getElementById("remaining-count").textContent =
+      pitchData.remaining;
+
     const pitchList = document.getElementById("pitch-list");
- 
+
     pitchList.innerHTML = pitches.map(p => `
-<div class="reply-card">
-<div class="from">${esc(p.company)}</div>
-<div class="meta">
-${esc(p.email)} ·
-${new Date(p.sentAt).toLocaleString()}
-</div>
-<div class="subject">
-${esc(p.subject)}
-</div>
-<div class="body">
-Item: ${esc(p.item)}
-</div>
-</div>
-`).join("");
-    // Render replies
-    if (!replies.length) {
-      status.textContent = "No replies yet. They will appear here within seconds of a buyer responding.";
+      <div class="reply-card">
+        <div class="from">${esc(p.company || "Unknown")}</div>
+        <div class="meta">
+          ${esc(p.email || "")} ·
+          ${new Date(p.sentAt).toLocaleString()}
+        </div>
+        <div class="subject">${esc(p.subject || "")}</div>
+        <div class="body">
+          Item: ${esc(p.item || "")}
+        </div>
+      </div>
+    `).join("");
+
+    //Replies
+    if (!token) {
+      status.textContent = "Replies require a dashboard token.";
       list.innerHTML = "";
       return;
     }
 
-    status.textContent = "Last updated " + new Date().toLocaleTimeString();
-    list.innerHTML = replies.map((r, i) => `
-      <div class="reply-card">
-        <div class="from"><i class="fa-solid fa-user"></i> ${esc(r.from)}</div>
-        <div class="meta">To: ${esc(Array.isArray(r.to) ? r.to.join(", ") : r.to)} &middot; ${new Date(r.date).toLocaleString()}</div>
-        <div class="subject">${esc(r.subject)}</div>
-        <div class="body" id="body-${i}">${esc(r.text || "(no text content)")}</div>
-        <div class="reply-actions">
-          ${r.html ? `<button class="html-btn" onclick="showHtml(${i})">Show formatted</button>` : ""}
-          <button onclick="replyTo('${esc(r.from)}')"><i class="fa-solid fa-reply"></i> Reply</button>
+    const res = await fetch("/api/replies", {
+      headers: {
+        "x-dashboard-token": token
+      }
+    });
+
+    if (res.status === 401) {
+      status.textContent = "Invalid dashboard token.";
+      list.innerHTML = "";
+      return;
+    }
+
+    const replies = await res.json();
+
+    document.getElementById("reply-count").textContent =
+      replies.length;
+
+    if (!replies.length) {
+      list.innerHTML = "";
+      status.textContent = "No replies yet.";
+    } else {
+      status.textContent =
+        "Last updated " + new Date().toLocaleTimeString();
+
+      list.innerHTML = replies.map((r, i) => `
+        <div class="reply-card">
+          <div class="from">
+            <i class="fa-solid fa-user"></i>
+            ${esc(r.from)}
+          </div>
+          <div class="meta">
+            ${new Date(r.date).toLocaleString()}
+          </div>
+          <div class="subject">
+            ${esc(r.subject)}
+          </div>
+          <div class="body" id="body-${i}">
+            ${esc(r.text || "(no text content)")}
+          </div>
         </div>
-      </div>`).join("");
-  } catch {
-    status.textContent = "Could not reach the server. Is it running?";
+      `).join("");
+    }
+
+  } catch (err) {
+    console.error(err);
+    status.textContent =
+      "Could not reach the server. Is it running?";
   }
 }
 

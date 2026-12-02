@@ -32,11 +32,18 @@ function loadPitches() {
 
 
 
-
 function savePitch(pitch) {
+  console.log("Saving pitch:", pitch);
+
   const pitches = loadPitches();
   pitches.unshift(pitch);
-  fs.writeFileSync(PITCHES_FILE, JSON.stringify(pitches, null, 2));
+
+  fs.writeFileSync(
+    PITCHES_FILE,
+    JSON.stringify(pitches, null, 2)
+  );
+
+  console.log("Total pitches:", pitches.length);
 }
 
 require("dotenv").config();
@@ -79,7 +86,7 @@ app.get("/unsubscribe", (req, res) => {
 let events = [];
 let replies = [];
 const DAILY_SEND_LIMIT = Number(process.env.DAILY_SEND_LIMIT || 75);
-const PITCH_SUBJECT = "Handcrafted Home Decor \u2013 Wholesale Opportunity";
+const PITCH_SUBJECT = "Handcrafted Décor & Sound-Healing Products";
 
 function sentToday() {
   const today = new Date().toISOString().slice(0, 10);
@@ -167,6 +174,7 @@ app.post("/api/inbound-email", express.raw({ type: "application/json" }), async 
       await transporter.sendMail({
         from: process.env.GMAIL_USER,
         to: process.env.GMAIL_USER,
+        cc: process.env.SENDER_EMAIL,
         subject: `Fwd: ${event.data.subject}`,
         text: `From: ${event.data.from}\nTo: ${event.data.to}\n\n${email.text || "(no text body)"}`,
         html: email.html || undefined,
@@ -203,10 +211,18 @@ app.get("/api/replies", (req, res) => {
 
 //Pitch count endpoint
 app.get("/api/pitches-count", (req, res) => {
-  if (req.headers["x-dashboard-token"] !== process.env.DASHBOARD_TOKEN) {
-    return res.status(401).json({ error: "Unauthorized" });
-  }
-  res.json({count: loadPitches().length });
+  const pitches = loadPitches();
+  const today = new Date().toISOString().slice(0, 10);
+
+  const todayCount = pitches.filter(
+    p => (p.sentAt || "").slice(0, 10) === today
+  ).length;
+
+  res.json({
+    today: todayCount,
+    allTime: pitches.length,
+    remaining: dailyLimitRemaining()
+  });
 });
 
 //frontend
@@ -478,60 +494,105 @@ async function findSellers(item, city) {
 }
 
 app.get("/api/find-sellers", async (req, res) => {
-  const { item } = req.query;
-  const state = req.query.state || req.query.city;
-  if (!item || !state) return res.status(400).json({ error: "Missing item or state" });
+  const { item, city, state } = req.query;
+
+  if (!item || !city || !state) {
+    return res.status(400).json({
+      error: "Missing item, city or state"
+    });
+  }
 
   try {
-    const cities = citiesByState[state] || [state];
-    let allSellers = [];
-    for (const city of cities.slice(0, 3)) { 
-      const sellers = await findSellers(item, `${city} ${state}`);
-      allSellers.push(...sellers);
-    }
-    const unique = [...new Map(allSellers.map((s) => [s.name, s])).values()]
-      .sort((a, b) => b.sellerScore - a.sellerScore);
+    const sellers = await findSellers(
+      item,
+      `${city}, ${state}`
+    );
+
+    const unique = [
+      ...new Map(
+        sellers.map(s => [s.name, s])
+      ).values()
+    ].sort((a, b) => b.sellerScore - a.sellerScore);
+
     res.json(unique);
+
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({
+      error: err.message
+    });
   }
 });
 
 app.get("/api/find-buyers", async (req, res) => {
-  const { item } = req.query;
-  const state = req.query.state || req.query.city;
-  if (!item || !state) return res.status(400).json({ error: "Missing item or state" });
+  const { item, city, state } = req.query;
+
+  if (!item || !city || !state) {
+    return res.status(400).json({
+      error: "Missing item, city or state"
+    });
+  }
 
   try {
-    const cities = citiesByState[state] || [state];
-    let allBuyers = [];
+    const buyers = await findBuyers(
+      item,
+      `${city}, ${state}`
+    );
 
-    for (const city of cities) {
-      const buyers = await findBuyers(item, `${city} ${state}`);
-      allBuyers.push(...buyers);
-    }
-    const unique = [...new Map(allBuyers.map(b => [b.name, b])).values()];
+    const unique = [
+      ...new Map(
+        buyers.map(b => [b.name, b])
+      ).values()
+    ];
+
     res.json(unique);
+
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({
+      error: err.message
+    });
   }
 });
 
-function buildPitchEmail(unsubUrl) {
+function buildPitchEmail(unsubUrl, company) {
   return `
 <p>Hello,</p>
 
-<p>Greetings from OM Enterprise!</p>
+<p>
+I came across ${company || "your business"} and thought our handcrafted décor products might be a good fit for your store.
+</p>
+<p>
+OM Enterprise supplies handcrafted décor and sound-healing products, including
+<strong>lanterns, candle holders, decorative jars, singing bowls, meditation bells, steel tongue drums, and gongs</strong>.
+</p>
 
-<p>We offer handcrafted home décor, lanterns, candle holders, and decorative jars. Explore our special offers and wholesale opportunities!</p>
+<img src="cid:posterimage"
+     alt="OM Enterprise Product Collection"
+     style="max-width:500px;width:100%;height:auto;border:1px solid #e5e7eb;">
+<p>If these products may be relevant to your store, I'd be happy to share our catalog, pricing, and additional product information.</p>
 
-<p>Interested? We'd love to connect.</p>
+<p>
+Thank you for your time and consideration.
+</p>
 
 <p>Best regards,</p>
-<p>Name: Agatha Swett </p>
-<p>OM Enterprise</p>
+
+<p>
+  <img src="cid:companylogo"
+       alt="OM Enterprise"
+       style="width:90px;">
+</p>
+
+<p>
+  <strong>Agatha Swett</strong><br>
+  Sales Executive<br>
+  <strong>OM Enterprise</strong><br>
+  <a href="mailto:exportindia2026us@gmail.com">
+    exportindia2026us@gmail.com
+  </a><br>
+  +91 93112 88662
+</p>
 
 <hr style="border:none;border-top:1px solid #eee;margin:24px 0;">
 <p style="font-size:12px;color:#888;">
@@ -541,15 +602,18 @@ function buildPitchEmail(unsubUrl) {
 `;
 }
 
-function buildPitchText(unsubUrl) {
+function buildPitchText(unsubUrl, company) {
   return [
     "Hello,",
     "",
-    "Greetings from OM Enterprise!",
+    `I came across ${company || "your business"} and thought our product range might be relevant to your store.`,
     "",
-    "We offer handcrafted home décor, lanterns, candle holders, and decorative jars. Explore our special offers and wholesale opportunities!",
+    "OM Enterprise supplies handcrafted décor and sound-healing products including lanterns, candle holders, decorative jars, singing bowls, meditation bells, steel tongue drums, and gongs",
     "",
-    "Interested? We'd love to connect.",
+    
+    "If these products may be relevant to your store, I'd be happy to share our catalog, pricing, and additional product information.",
+    "",
+    "Thank you for your time and consideration.",
     "",
     "Best regards,",
     "",
@@ -566,7 +630,7 @@ app.post("/api/send-email", express.json(), async (req, res) => {
 
  
 
-  const { to, buyerName, sellerName, item, country, company, website, category } = req.body;
+  const { to, buyerName, sellerName, item, country, company, website, category, subject, message } = req.body;
   if (!to || !to.includes("@")) {
     return res.status(400).json({ error: "Valid buyer email required" });
   }
@@ -580,15 +644,30 @@ app.post("/api/send-email", express.json(), async (req, res) => {
       error: `Daily warmup limit reached (${DAILY_SEND_LIMIT}/day). Try again tomorrow.`,
     });
   }
-
-  const unsubUrl = `https://buyer-finder-pyoa.onrender.com/unsubscribe?email=${encodeURIComponent(to)}`;
+  
+  
+  const unsubUrl = `http://localhost:3000/unsubscribe?email=${encodeURIComponent(to)}`;
+  //const unsubUrl = `https://buyer-finder-pyoa.onrender.com/unsubscribe?email=${encodeURIComponent(to)}`;
+  const finalMessage = message || buildPitchText(unsubUrl, company);
   try {
     await transporter.sendMail({
       from: `"OM Enterprise" <${process.env.GMAIL_USER}>`,
       to,
-      subject: PITCH_SUBJECT,
-      html: buildPitchEmail(unsubUrl),
-      text: buildPitchText(unsubUrl),
+      cc: process.env.SENDER_EMAIL,
+      subject: subject || PITCH_SUBJECT,
+      html: buildPitchEmail(unsubUrl, company),
+      text: buildPitchText(unsubUrl, company),
+      attachments: [
+      {
+        filename:"logo.png",
+        path: "./homeint/logo.png",
+        cid: "companylogo"
+      },
+      {
+        filename: "Poster.jpeg",
+        path: "./homeint/Poster.jpeg",
+        cid: "posterimage"
+      }],
       headers: {"List-Unsubscribe": `<${unsubUrl}>`},
     });
     savePitch({
@@ -601,7 +680,7 @@ app.post("/api/send-email", express.json(), async (req, res) => {
       website,
       category,
       sellerName,
-      subject: PITCH_SUBJECT,
+      subject: subject || PITCH_SUBJECT,
     });
    
     res.json({ success: true });
@@ -612,13 +691,8 @@ app.post("/api/send-email", express.json(), async (req, res) => {
 });
 
 app.get("/api/pitches", (req, res) => {
-  if (req.headers["x-dashboard-token"] !== process.env.DASHBOARD_TOKEN) {
-    return res.status(401).json({ error: "Unauthorized" });
-  }
-
   res.json(loadPitches());
 });
-
 
 //Bulk send
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -629,7 +703,7 @@ app.post("/api/send-email-bulk", express.json(), async (req, res) => {
     return res.status(401).json({ error: "Unauthorized" });
   }
 
-  const { pitches } = req.body;
+  const { pitches, subject } = req.body;
   if (!Array.isArray(pitches) || !pitches.length) {
     return res.status(400).json({ error: "pitches array required" });
   }
@@ -673,14 +747,28 @@ app.post("/api/send-email-bulk", express.json(), async (req, res) => {
       results.push({ status: "skipped", error: "Daily warmup limit reached" });
       continue;
     }
-    const unsubUrl =`https://buyer-finder-pyoa.onrender.com/unsubscribe?email=${encodeURIComponent(to)}`;
+    const unsubUrl =`http://localhost:3000/unsubscribe?email=${encodeURIComponent(to)}`;
+    //const unsubUrl =`https://buyer-finder-pyoa.onrender.com/unsubscribe?email=${encodeURIComponent(to)}`;
     try {
       await transporter.sendMail({
         from: `"OM Enterprise" <${process.env.GMAIL_USER}>`,
         to,
-        subject: PITCH_SUBJECT,
-        html: buildPitchEmail(unsubUrl),
-        text: buildPitchText(unsubUrl),
+        cc: process.env.SENDER_EMAIL,
+        subject: subject || PITCH_SUBJECT,
+        html: buildPitchEmail(unsubUrl, p.company),
+        text: buildPitchText(unsubUrl, p.company),
+        attachments: [
+        {
+          filename: "logo.png",
+          path: "./homeint/logo.png",
+          cid: "companylogo"
+        },
+        {
+          filename: "Poster.jpeg",
+          path: "./homeint/Poster.jpeg",
+          cid: "posterimage"
+        }
+        ],
         headers: {"List-Unsubscribe": `<${unsubUrl}>`},
       });
       savePitch({
@@ -693,7 +781,7 @@ app.post("/api/send-email-bulk", express.json(), async (req, res) => {
         website: p.website,
         category: p.category,
         sellerName: p.sellerName,
-        subject: PITCH_SUBJECT,
+        subject: subject || PITCH_SUBJECT,
         bulk: true,
       });
       alreadySent.add(emailKey);
